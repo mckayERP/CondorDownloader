@@ -1,5 +1,7 @@
 package org.mckayerp.condor_downloader;
 
+import org.jspecify.annotations.NonNull;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -22,7 +24,7 @@ public class ZipFileManager
      * renamed in the process and saved in a specific location.  If the archive contains more than one file, the last
      * file will be saved.
      */
-    public static void extractSingleFileFromArchiveAndRename(Path zipPath, Path filePath, String newFileName)
+    public static void extractSingleFileFromArchiveAndRename(@NonNull Path zipPath, Path filePath, String newFileName)
     {
         try
         {
@@ -90,8 +92,12 @@ public class ZipFileManager
     {
         try (Stream<Path> files = Files.walk(directoryPath))
         {
-            files.filter(path -> path.getParent().equals(directoryPath) && path.toFile().getName().endsWith(".zip")).forEach(path -> path.toFile().delete());
-        } catch (IOException e)
+            files.filter(path -> path.getParent().equals(directoryPath) && path.toFile()
+                    .getName().endsWith(".zip")).forEach(path -> {
+                        if (!path.toFile().delete())
+                            throw new RuntimeException("Unable to delete zip file " + path);
+                    });
+        } catch (IOException | RuntimeException e)
         {
             logger.log(Level.WARNING, "Couldn't delete zip files: " + e.getMessage());
         }
