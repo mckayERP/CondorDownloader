@@ -10,6 +10,7 @@ module org.mckayerp.condor_downloader {
     requires java.logging;
     requires org.apache.commons.io;
     requires org.commonmark;
+    requires org.jspecify;
 
     opens org.mckayerp.condor_downloader to javafx.fxml;
     exports org.mckayerp.condor_downloader;

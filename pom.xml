@@ -6,7 +6,7 @@
 
     <groupId>org.mckayERP</groupId>
     <artifactId>condor_downloader</artifactId>
-    <version>1.0.04-SNAPSHOT</version>
+    <version>1.0.04</version>
     <name>condor_downloader</name>
 
     <properties>
@@ -198,15 +198,11 @@
                                 <copy file="${project.basedir}\${cd-resources}\logging.properties"
                                       tofile="${project.build.directory}/${warp-image-name}/conf/logging.properties"
                                       overwrite="true"/>
-                                <!-- copy file="${project.build.directory}/${jlink-image-name}/bin/${jlink-image-name}.exe"
-                                      tofile="${project.build.directory}/${warp-image-name}/${warp-image-name}.exe"
-                                      overwrite="true"/ -->
                                 <unzip src="${project.build.directory}/${gecko.driver.zip.file}"
                                        dest="${project.build.directory}/${jlink-image-name}/bin"/>
                                 <unzip src="${project.build.directory}/${gecko.driver.zip.file}"
                                        dest="${project.build.directory}/${warp-image-name}/bin/"/>
                                 <exec executable="tools/ResourceHacker.exe">
-                                    <!-- -open old.exe -save new.exe -action addskip -res my.ico -mask ICONGROUP,MAINICON, -->
                                     <arg value="-open" />
                                     <arg value="${project.build.directory}\${jlink-image-name}\bin\${jlink-image-name}.exe"/>
                                     <arg value="-save"/>
@@ -247,6 +243,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.1</version>
                 <configuration>
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
                     <excludes>
                         <exclude/>
                     </excludes>

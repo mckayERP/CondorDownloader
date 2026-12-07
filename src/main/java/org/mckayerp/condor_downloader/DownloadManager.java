@@ -86,7 +86,7 @@ public class DownloadManager
 
             getTaskPageAndLogIn(driver);
             downloadFlightPlan(driver);
-            downloadGhosts(getBestTimesForTask(driver), driver);
+            downloadGhosts(getBestTimesForTask(driver));
 
         }
         catch (RuntimeException e) {
@@ -119,24 +119,19 @@ public class DownloadManager
     private void getTaskPageAndLogIn(WebDriver driver)
     {
 
+        statusProvider.updateStatus("Opening condor.club...");
+        String condorClubHomeURL = "https://condor.club";
+
+        getPageTrappingException(driver, condorClubHomeURL);
+
+        WebElement searchElement = driver.findElement(By.name("q"));
+        searchElement.sendKeys(taskCode);
+        wait(1000);
+        WebElement searchButton = driver.findElement(By.xpath("//button[contains(.,'" + taskCode + "')]"));
+        searchButton.click();
+
         statusProvider.updateStatus("Searching for the task on condor.club with code " + taskCode + "...");
-        String urlWithLogin = "https://condor.club/showtask/0/?netid=" + taskCode;
-
-        try
-        {
-            driver.get(urlWithLogin);
-        }
-        catch (TimeoutException e) {
-            throw new RuntimeException("There was a timeout trying to load the page. Please try again.");
-        }
-
-        String pageSource = driver.getPageSource();
-        if (pageSource == null) {
-            String errorMsg = "The page source was null. The driver was unable to load the web page. " +
-                    "Check Condor.club in a browser: " + urlWithLogin;
-            logger.log(Level.SEVERE, errorMsg);
-            throw new RuntimeException(errorMsg);
-        }
+        String pageSource = waitForPageToLoadAndCheckResultThrowingException(driver, "#" + taskCode, "0 tasks", "Task page");
         if (pageSource.contains("Task not available yet."))
         {
             throw new RuntimeException("The task was not found or is not available yet.  Please try again " +
@@ -166,15 +161,72 @@ public class DownloadManager
 
     }
 
+    private String waitForPageToLoadAndCheckResultThrowingException(WebDriver driver, String goodPageString, String badPageString, String pageDescriptionOrName)
+    {
+        int maxWaitCount = 10;
+        int count = 0;
+        String pageSource = driver.getPageSource();
+        boolean goodPage = pageSource != null && pageSource.contains(goodPageString);
+        boolean badPage = pageSource != null && pageSource.contains(badPageString);
+        boolean pageLoaded = goodPage || badPage;
+        while (!pageLoaded && count++ < maxWaitCount)
+        {
+            wait(500);
+            pageSource = driver.getPageSource();
+            goodPage = pageSource != null && pageSource.contains(goodPageString);
+            badPage = pageSource != null && pageSource.contains(badPageString);
+            pageLoaded = goodPage || badPage;
+        }
+
+        if (goodPage)
+        {
+            statusProvider.updateStatus(pageDescriptionOrName + " found...");
+        } else if (badPage)
+        {
+            throw new RuntimeException(pageDescriptionOrName + " was not found. Please check the information and try again.");
+        } else
+            throw new RuntimeException(pageDescriptionOrName + " was not found. There was a timeout. Please try again.");
+
+        return pageSource;
+    }
+
+    private static void wait(int millis)
+    {
+        try
+        {
+            Thread.sleep(millis);
+        } catch (InterruptedException ignored)
+        {
+        }
+    }
+
+    private static void getPageTrappingException(WebDriver driver, String url)
+    {
+        try
+        {
+            driver.get(url);
+        }
+        catch (TimeoutException e) {
+            throw new RuntimeException("There was a timeout trying to load " + url + ". Please try again.");
+        }
+    }
+
     private void logInFromTaskPage(WebDriver driver)
     {
         statusProvider.updateStatus("Logging in...");
-        WebElement userEmailElement = driver.findElement(By.name("login"));
-        WebElement passwordElement = driver.findElement(By.name("pwd"));
-        WebElement login = driver.findElement(By.xpath("//a[contains(@href,\"#\")]"));
+        WebElement myAccountButton = driver.findElement(By.xpath("//button[@aria-label='My account']"));
+        myAccountButton.click();
+        wait(500);
+        WebElement popupSignInButton = driver.findElement(By.xpath("//button[contains(.,'Sign in')]"));
+        popupSignInButton.click();
+        wait(500);
+
+        WebElement userEmailElement = driver.findElement(By.id("email"));
+        WebElement passwordElement = driver.findElement(By.id("password"));
         userEmailElement.sendKeys(downloadData.getCondorClubUserEmail());
         passwordElement.sendKeys(downloadData.getCondorClubUserPassword());
-        login.click();
+        WebElement signInButton = driver.findElement(By.xpath("//button[contains(.,'Sign in')]"));
+        signInButton.click();
         waitForLogin(driver);
     }
 
@@ -184,20 +236,15 @@ public class DownloadManager
         int maxWaitCount = 10;
         int count = 0;
         String pageSource = driver.getPageSource();
-        boolean loginSuccessful = pageSource != null && pageSource.contains("Logout");
-        boolean loginFailed = pageSource != null && pageSource.contains("Your e-mail or your password is incorrect.");
+        boolean loginSuccessful = pageSource != null && verifyLoggedIn(driver);
+        boolean loginFailed = pageSource != null && pageSource.contains("Incorrect email or password.");
         boolean pageLoaded = loginSuccessful || loginFailed;
         while (!pageLoaded && count++ < maxWaitCount)
         {
-            try
-            {
-                Thread.sleep(500);
-            } catch (InterruptedException ignored)
-            {
-            }
+            wait(1000);
             pageSource = driver.getPageSource();
-            loginSuccessful = pageSource != null && pageSource.contains("Logout");
-            loginFailed = pageSource != null && pageSource.contains("Your e-mail or your password is incorrect.");
+            loginSuccessful = pageSource != null && verifyLoggedIn(driver);
+            loginFailed = pageSource != null && pageSource.contains("Incorrect email or password.");
             pageLoaded = loginSuccessful || loginFailed;
         }
 
@@ -210,6 +257,33 @@ public class DownloadManager
                     "settings and try again.");
         } else
             throw new RuntimeException("Login was not successful. There was a timeout. Please try again.");
+
+    }
+
+    private boolean verifyLoggedIn(WebDriver driver) {
+
+        // The My Account button will open a popup with Sign In or Logout depending on the status.  If the Logout
+        // button is found, then we are logged in.
+        try
+        {
+            WebElement myAccountButton = driver.findElement(By.xpath("//button[@aria-label='My account']"));
+            myAccountButton.click();
+            wait(500); // FOr the popup to open
+        }
+        catch (Exception e)
+        {
+            return false;
+         }
+
+        try
+        {
+            WebElement popupLogoutButton = driver.findElement(By.xpath("//button[contains(.,'Logout')]"));
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+        return true;
 
     }
 
@@ -246,20 +320,20 @@ public class DownloadManager
         }
 
         statusProvider.updateStatus("Determining the Condor version...");
-        String tagString = "Condor version:";
+        String tagString = "Condor v";
         String subPage = pageSource.substring(pageSource.indexOf(tagString));
-        Pattern pattern = Pattern.compile("Condor version:\\D*?>(\\d)");
+        Pattern pattern = Pattern.compile(tagString+"(\\d)");
         Matcher matcher = pattern.matcher(subPage);
         String version = "0";
         if (matcher.find())
             version = matcher.group(1);
         if (version.startsWith("2"))
         {
-            statusProvider.updateStatus("  ... and it is Condor2...");
+            statusProvider.updateStatus("  ... and it is Condor2.");
             condorVersion = CONDOR_2;
         } else if (version.startsWith("3"))
         {
-            statusProvider.updateStatus("  ... and it is Condor3...");
+            statusProvider.updateStatus("  ... and it is Condor3.");
             condorVersion = CONDOR_3;
         } else
         {
@@ -296,8 +370,8 @@ public class DownloadManager
             throw new RuntimeException("The task page source is null or empty! This may be a bug, but could also be a " +
                     "problem with the Internet. Please try again.  If the problem persists, please report it.");
 
-        String taskID = getCondorClubTaskIDFromPageSource(taskPageSource);
-        boolean downloadPossible = taskPageSource.contains("Download it now!");
+        String taskID = getCondorClubTaskIDFromURL(driver);
+        boolean downloadPossible = taskPageSource.contains("href=\"/download?id=" + taskID);
         if (!downloadPossible)
         {
             throw new RuntimeException("The flight plan can't be downloaded. It may be active in a competition " +
@@ -306,14 +380,14 @@ public class DownloadManager
 
         try
         {
-            driver.navigate().to("https://www.condor.club/download2/0/?id=" + taskID + "&next=1");
+            driver.navigate().to("https://www.condor.club/download?id=" + taskID);
         } catch (TimeoutException ignored) {}
 
         if (!waitForDownload(downloadDirectory, ".fpl"))
             throw new RuntimeException("Unable to download the flight plan for task " + taskCode +
                     ". A timeout occurred. Please try again.");
 
-        statusProvider.updateStatus("Downloaded flight plan for task " + taskCode + "...");
+        statusProvider.updateStatus(" ... Downloaded flight plan for task " + taskCode + ".");
 
         Path destDir = ApplicationFolderManager.getFlightPlanFolder(condorVersion);
         Path[] destFile = {null};
@@ -349,7 +423,7 @@ public class DownloadManager
                     ".\n" + e.getMessage());
         }
 
-        statusProvider.updateStatus("Flight plan downloaded successfully.");
+        statusProvider.updateStatus("Flight plan moved to the Condor flight plan folder.");
         driver.navigate().to(taskPageURL);
 
     }
@@ -383,17 +457,22 @@ public class DownloadManager
         return found;
     }
 
-    String getCondorClubTaskIDFromPageSource(String content)
+    String getCondorClubTaskIDFromURL(WebDriver driver)
     {
-        if (content == null)
-            throw new IllegalArgumentException("The page content can't be null.");
-        String startString = "<meta property=\"og:url\" content=\"https://www.condor.club/stub/task/0/?id=";
-        int metaTagStart = content.indexOf(startString) + startString.length();
-        String idTag = content.substring(metaTagStart);
-        return idTag.substring(0, idTag.indexOf("&amp;l=1"));
+        if (driver == null)
+            throw new IllegalArgumentException("The WebDriver can't be null.");
+        String currentURL = driver.getCurrentUrl();
+        if (currentURL == null)
+            throw new RuntimeException("Current URL can't be null.");
+
+        String startString = "https://www.condor.club/task/";
+        int taskIdStart = startString.length();
+        if (currentURL.contains("?"))
+            return currentURL.substring(taskIdStart, currentURL.indexOf("?"));
+        return currentURL.substring(taskIdStart);
     }
 
-    private void downloadGhosts(String bestTimesSource, WebDriver driver)
+    private void downloadGhosts(WebDriver driver)
     {
         if (numberToDownload <= 0)
             return;
@@ -401,12 +480,13 @@ public class DownloadManager
         statusProvider.updateStatus("Looking for " + numberToDownload + " ghost flight track"
                 + (numberToDownload > 1 ? "s" : "") + " to download...");
         int[] count = {0};
-        List<String> matches = findGhostIDs(bestTimesSource, numberToDownload);
+        logger.log(Level.FINE,"Best times source: " + driver.getCurrentUrl());
+        List<GhostData> matches = findGhostIDs(driver, numberToDownload);
         statusProvider.updateStatus("Found " + matches.size() + " matching flight track"
-                + (matches.size() > 1 ? "s..." : "..."));
-        matches.forEach(ghostID ->
+                + (matches.size() > 1 ? "s." : "."));
+        matches.forEach(ghostData ->
         {
-            if (downloadGhostZipFile(ghostID, driver))
+            if (downloadGhostZipFile(ghostData, driver))
                 count[0]++;
         });
         if (count[0] == 0)
@@ -419,35 +499,50 @@ public class DownloadManager
                     "OR the other ghost flight tracks were previously downloaded.");
         else
             statusProvider.updateStatus("Was able to downloaded " + count[0] +
-                    " ghost flight track" + (count[0] > 1 ? "s..." : "..."));
+                    " ghost flight track" + (count[0] > 1 ? "s." : "."));
 
-        extractGhostFilesFromZipFiles(downloadDirectory, ghostTaskFolder, taskCode);
+        extractGhostFilesFromZipFiles(matches, downloadDirectory, ghostTaskFolder, taskCode);
         deleteZipFiles(downloadDirectory);
         if (isCopyGhostsToFlightTrackFolderSelected)
             copyGhostFilesToFlightTrackFolder(ghostTaskFolder);
     }
 
-    private String getBestTimesForTask(WebDriver driver)
+    private WebDriver getBestTimesForTask(WebDriver driver)
     {
-        String taskPageSource = driver.getPageSource();
-        String taskID = getCondorClubTaskIDFromPageSource(taskPageSource);
-        String bestTimesPageURL = findBestTimesPageURL(taskPageSource, taskID);
+        String url = driver.getCurrentUrl();
+        if (url == null)
+            throw new RuntimeException("Could not find the URL for the Best Times page for the task.");
+
+        String taskID = null;
+        Pattern pattern = Pattern.compile("task/(\\d+)$");
+        Matcher matcher = pattern.matcher(url);
+        if (matcher.find()) {
+            taskID = matcher.group(1);
+        }
+        if (taskID == null) {
+            throw new RuntimeException("Could not find the task ID from the URL " + url);
+        }
+
+        String bestTimesPageURL = findBestTimesPageURL(driver, taskID);
         driver.get(bestTimesPageURL);
-        String bestTimesSource = driver.getPageSource();
+        wait(2000);
         statusProvider.updateStatus("Found the best times list...");
-        return bestTimesSource;
+        return driver;
     }
 
-    private String findBestTimesPageURL(String content, String id)
+    private String findBestTimesPageURL(WebDriver driver, String id)
     {
-        if (content == null || content.isEmpty())
-            throw new IllegalArgumentException("Content can't be null");
+        String competitionIndicatorString ="This task has been used in a competition.";
+        String pageSource = driver.getPageSource();
+        if (pageSource == null || pageSource.isEmpty())
+            throw new IllegalArgumentException("Page source can't be null");
 
-        boolean wasUsedInCompetition = content.contains("This task has been used in a competition.");
-        String bestTimesPageURL = "https://www.condor.club/besttimes/0/?id=" + id;
+        boolean wasUsedInCompetition = pageSource.contains(competitionIndicatorString);
+        String bestTimesPageURL = "https://www.condor.club/task/" + id + "?tab=besttimes";
         if (wasUsedInCompetition && isCopyGhostsFromCompetitionSelected)
         {
-            bestTimesPageURL = "https://www.condor.club/comp/besttimes/0/?id=" + id;
+            WebElement link = driver.findElement(By.partialLinkText(competitionIndicatorString));
+            bestTimesPageURL = "https://www.condor.club" +link.getDomAttribute("href") + "?tab=results";
             statusProvider.updateStatus("Using competition results.");
         }
         return bestTimesPageURL;
@@ -483,34 +578,34 @@ public class DownloadManager
 
     }
 
-    private boolean downloadGhostZipFile(String ghostID, WebDriver driver)
+    private boolean downloadGhostZipFile(GhostData ghostData, WebDriver driver)
     {
-        if (ghostFileAlreadyExists(ghostID))
+        if (ghostFileAlreadyExists(ghostData))
         {
-            statusProvider.updateStatus("Ghost file with ID " + ghostID + " already exists and won't be downloaded.");
+            statusProvider.updateStatus("Ghost file with ID " + ghostData.fileID + " already exists and won't be downloaded.");
             return false;
         }
         try
         {
-            driver.navigate().to("https://www.condor.club/download2/0/?res=" + ghostID + "&next=1");
+            driver.navigate().to("https://www.condor.club/download?res=" + ghostData.fileID);
         } catch (TimeoutException ignored)
         {
         }
-        boolean success = waitForDownload(downloadDirectory, ghostID);
+        boolean success = waitForDownload(downloadDirectory, ghostData.fileID);
         if (success)
-            statusProvider.updateStatus("Flight track for flight ID " + ghostID + " downloaded.");
+            statusProvider.updateStatus("Flight track for flight ID " + ghostData.fileID + " (" +ghostData.contestNumber + ") downloaded.");
         else
             statusProvider.updateStatus(Level.WARNING, "Not able to download flight track for flight ID " +
-                    ghostID + ". A timeout occurred.");
+                    ghostData.fileID + ". A timeout occurred.");
         return success;
     }
 
-    private boolean ghostFileAlreadyExists(String ghostID)
+    private boolean ghostFileAlreadyExists(GhostData ghostData)
     {
         boolean found;
         try (Stream<Path> files = Files.walk(ghostFolderPath))
         {
-            found = files.anyMatch(path -> path.toFile().getName().contains(ghostID));
+            found = files.anyMatch(path -> path.toFile().getName().contains(ghostData.fileID));
         } catch (IOException e)
         {
             logger.log(Level.SEVERE, "Problem walking the ghost folder path.", e);
