@@ -9,6 +9,8 @@ import javafx.stage.Window;
 import org.apache.commons.configuration2.INIConfiguration;
 import org.apache.commons.configuration2.SubnodeConfiguration;
 import org.apache.commons.configuration2.ex.ConfigurationException;
+import org.apache.commons.configuration2.io.ConfigurationLogger;
+import org.apache.commons.logging.LogFactory;
 
 import java.io.*;
 import java.net.URL;
@@ -45,6 +47,8 @@ public class SettingsDialogController implements Initializable
 
     public SettingsDialogController()
     {
+        // Pass an explicit logger instead of relying on the default dummy logger. Avoids an error.
+        ConfigurationLogger explicitLogger = new ConfigurationLogger(LogFactory.getLog(SettingsDialogController.class.getName()).getClass());
         logger = Logger.getLogger(SettingsDialogController.class.getName());
     }
 

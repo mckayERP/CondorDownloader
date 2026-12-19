@@ -25,9 +25,17 @@ public class WindowsRegistry
             String params = "\"" + location + "\"" + " /v \"" + key + "\"";
             if (parameters != null && !parameters.isEmpty())
                 params += " " + parameters;
-            String command = cmd + " " + query + " " + params;
+            String[] command = {cmd + " " + query + " " + params};
 
-            Process process = Runtime.getRuntime().exec(command);
+            ProcessBuilder pb = new ProcessBuilder(
+                    cmd,
+                    query,
+                    location,
+                    "/v",
+                    key,
+                    parameters
+            );
+            Process process = pb.start();
 
             StreamReader reader = new StreamReader(process.getInputStream());
             reader.start();

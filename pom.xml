@@ -6,18 +6,21 @@
 
     <groupId>org.mckayERP</groupId>
     <artifactId>condor_downloader</artifactId>
-    <version>1.0.04</version>
+    <version>2.0.0</version>
     <name>condor_downloader</name>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <javafx.version>21</javafx.version>
-        <junit.version>5.9.3</junit.version>
-        <mockito.version>5.14.2</mockito.version>
-        <selenium.version>4.27.0</selenium.version>
+        <junit.version>6.2.0-M1</junit.version>
+        <mockito.version>5.25.0</mockito.version>
+        <bytebuddy.version>1.18.17</bytebuddy.version>
+        <selenium.version>4.54.0</selenium.version>
+        <opentelemetry.version>1.68.0</opentelemetry.version>
+        <slf4j.version>2.0.16</slf4j.version>
         <jlink-image-name>CondorDownloaderBat</jlink-image-name>
         <warp-image-name>CondorDownloader</warp-image-name>
-        <gecko.driver.zip.file>geckodriver-v0.35.0-win32.zip</gecko.driver.zip.file>
+        <gecko.driver.zip.file>geckodriver-v0.37.1-win32.zip</gecko.driver.zip.file>
         <cd-resources>src\main\resources\org\mckayerp\condor_downloader</cd-resources>
     </properties>
 
@@ -50,7 +53,12 @@
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-configuration2</artifactId>
-            <version>2.11.0</version>
+            <version>2.15.1</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-logging</groupId>
+            <artifactId>commons-logging</artifactId>
+            <version>1.4.0</version>
         </dependency>
         <dependency>
             <groupId>commons-io</groupId>
@@ -87,18 +95,55 @@
             <version>${mockito.version}</version>
             <scope>test</scope>
         </dependency>
-
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-subclass</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.5.0</version>
+            <version>3.8.0</version>
         </dependency>
         <dependency>
             <groupId>io.github.git-commit-id</groupId>
             <artifactId>git-commit-id-maven-plugin</artifactId>
-            <version>9.0.1</version>
+            <version>10.1.0</version>
         </dependency>
-
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+            <version>${bytebuddy.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-agent</artifactId>
+            <version>${bytebuddy.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jcl-over-slf4j</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -119,6 +164,153 @@
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <!--  This is a pain but easier than converting the pom to use JLINK. -->
+                <groupId>org.moditect</groupId>
+                <artifactId>moditect-maven-plugin</artifactId>
+                <version>1.2.2.Final</version>
+                <executions>
+                    <execution>
+                        <id>add-module-infos</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>add-module-info</goal>
+                        </goals>
+                        <configuration>
+                            <jvmVersion>21</jvmVersion>
+                            <outputDirectory>${project.build.directory}/modules</outputDirectory>
+                            <overwriteExistingFiles>true</overwriteExistingFiles>
+                            <modules>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-api</artifactId>
+                                        <version>1.68.0</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.api {
+                                        requires transitive io.opentelemetry.context;
+                                        exports io.opentelemetry.api;
+                                        exports io.opentelemetry.api.baggage;
+                                        exports io.opentelemetry.api.common;
+                                        exports io.opentelemetry.api.logs;
+                                        exports io.opentelemetry.api.metrics;
+                                        exports io.opentelemetry.api.trace;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-sdk-extension-autoconfigure</artifactId>
+                                        <version>${opentelemetry.version}</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.sdk.autoconfigure {
+                                        requires transitive io.opentelemetry.api;
+                                        requires transitive io.opentelemetry.sdk;
+                                        exports io.opentelemetry.sdk.autoconfigure;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-sdk-extension-autoconfigure-spi</artifactId>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.sdk.autoconfigure.spi {
+                                        requires transitive io.opentelemetry.api;
+                                        requires transitive io.opentelemetry.sdk;
+                                        requires transitive io.opentelemetry.sdk.metrics;
+                                        requires transitive io.opentelemetry.sdk.trace;
+                                        requires transitive io.opentelemetry.sdk.logs;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi.internal;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi.logs;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi.metrics;
+                                        exports io.opentelemetry.sdk.autoconfigure.spi.traces;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-context</artifactId>
+                                        <version>${opentelemetry.version}</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        module io.opentelemetry.context {
+                                            exports io.opentelemetry.context;
+                                            exports io.opentelemetry.context.propagation;
+                                            uses io.opentelemetry.context.ContextStorageProvider;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-sdk</artifactId>
+                                        <version>1.68.0</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.sdk {
+                                        requires transitive io.opentelemetry.api;
+                                        requires transitive io.opentelemetry.context;
+                                        requires java.logging;
+                                        exports io.opentelemetry.sdk;
+                                        exports io.opentelemetry.sdk.common;
+                                        exports io.opentelemetry.sdk.resources;
+                                        exports io.opentelemetry.sdk.trace;
+                                        exports io.opentelemetry.sdk.metrics;
+                                        exports io.opentelemetry.sdk.logs;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-sdk-common</artifactId>
+                                        <version>1.68.0</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.sdk.common {
+                                        requires transitive io.opentelemetry.api;
+                                        requires transitive io.opentelemetry.context;
+                                        requires java.logging;
+                                        exports io.opentelemetry.sdk.common;
+                                        exports io.opentelemetry.sdk.common.export;
+                                        exports io.opentelemetry.sdk.resources;
+                                        // Add other internal/exported packages as needed
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                                <module>
+                                    <artifact>
+                                        <groupId>io.opentelemetry</groupId>
+                                        <artifactId>opentelemetry-api</artifactId>
+                                        <version>1.68.0</version>
+                                    </artifact>
+                                    <moduleInfoSource>
+                                        open module io.opentelemetry.api {
+                                        requires transitive io.opentelemetry.context;
+                                        exports io.opentelemetry.api;
+                                        exports io.opentelemetry.api.baggage;
+                                        exports io.opentelemetry.api.common;
+                                        exports io.opentelemetry.api.logs;
+                                        exports io.opentelemetry.api.metrics;
+                                        exports io.opentelemetry.api.trace;
+                                        exports io.opentelemetry.api.internal;
+                                        uses io.opentelemetry.api.internal.ConfigUtil;
+                                        }
+                                    </moduleInfoSource>
+                                </module>
+                            </modules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -141,6 +333,10 @@
                     <noManPages>true</noManPages>
                     <stripDebug>true</stripDebug>
                     <noHeaderFiles>true</noHeaderFiles>
+                    <options>
+                        <option>--add-exports</option>
+                        <option>org.apache.commons.logging/org.apache.commons.logging.impl=org.apache.commons.configuration2</option>
+                    </options>
                 </configuration>
             </plugin>
             <plugin>
@@ -158,6 +354,9 @@
                             <outputDirectory>
                                 ${project.build.directory}/libs
                             </outputDirectory>
+                            <overWriteReleases>true</overWriteReleases>
+                            <overWriteSnapshots>true</overWriteSnapshots>
+                            <overWriteIfNewer>true</overWriteIfNewer>
                         </configuration>
                     </execution>
                     <execution>
@@ -221,6 +420,11 @@
                                     <zipfileset dir="${project.build.directory}" includes="${warp-image-name}/**"/>
                                 </zip>
                                 <delete file="${project.build.directory}/${gecko.driver.zip.file}"/>
+                                <!-- Install locally. Requires an environment variable CONDOR_DOWNLOADER_DIR that
+                                     points to the install folder. -->
+                                <delete dir="${env.CONDOR_DOWNLOADER_DIR}" quiet="true"/>
+                                <unzip src="${project.build.directory}/${warp-image-name}.zip"
+                                       dest="${env.CONDOR_DOWNLOADER_DIR}" />
                             </target>
                         </configuration>
                         <goals>
@@ -243,10 +447,13 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.1</version>
                 <configuration>
-                    <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
-                    <excludes>
-                        <exclude/>
-                    </excludes>
+                    <useModulePath>false</useModulePath>
+                    <argLine>
+                        -XX:+EnableDynamicAgentLoading
+                        -javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${bytebuddy.version}/byte-buddy-agent-${bytebuddy.version}.jar
+                        --add-reads org.mckayerp.condor_downloader=ALL-UNNAMED
+                        --add-opens org.mckayerp.condor_downloader/org.mckayerp.condor_downloader=ALL-UNNAMED
+                    </argLine>
                 </configuration>
             </plugin>
             <!--package image as an exe-->
