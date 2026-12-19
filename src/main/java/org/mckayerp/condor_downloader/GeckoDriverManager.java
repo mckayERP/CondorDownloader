@@ -21,8 +21,10 @@ class GeckoDriverManager
 
         try
         {
-            Runtime.getRuntime().exec("taskkill /F /IM geckodriver.exe");
-        } catch (IOException e)
+            ProcessBuilder killProcess = new ProcessBuilder("taskkill", "/F", "/IM", "geckodriver.exe");
+            Process p = killProcess.start();
+            p.waitFor();
+        } catch (IOException | InterruptedException e)
         {
             throw new RuntimeException(e);
         }

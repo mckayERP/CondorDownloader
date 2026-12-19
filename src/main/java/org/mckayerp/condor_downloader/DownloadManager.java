@@ -76,8 +76,6 @@ public class DownloadManager
     {
 
         GeckoDriverManager.setup();
-        downloadDirectory = ApplicationFolderManager.createOrClearTmpFolder();
-
         statusProvider.updateStatus("Starting download...", true, false);
         WebDriver driver = getWebDriver();
         boolean success = true;
@@ -131,7 +129,7 @@ public class DownloadManager
         searchButton.click();
 
         statusProvider.updateStatus("Searching for the task on condor.club with code " + taskCode + "...");
-        String pageSource = waitForPageToLoadAndCheckResultThrowingException(driver, "#" + taskCode, "0 tasks", "Task page");
+        String pageSource = waitForPageToLoadAndCheckResultThrowingException(driver, "#" + taskCode, "\"0 tasks\"", "Task page");
         if (pageSource.contains("Task not available yet."))
         {
             throw new RuntimeException("The task was not found or is not available yet.  Please try again " +
@@ -143,7 +141,6 @@ public class DownloadManager
                     "Please try again with a different task code.");
         }
 
-        statusProvider.updateStatus("Found the task page...");
         condorVersion = getCondorVersion(driver);
         if (versionIsNotCompatible())
         {
@@ -287,8 +284,9 @@ public class DownloadManager
 
     }
 
-    private WebDriver getWebDriver()
+    WebDriver getWebDriver()
     {
+        downloadDirectory = ApplicationFolderManager.createOrClearTmpFolder();
         FirefoxProfile fxProfile = new FirefoxProfile();
         fxProfile.setPreference("browser.download.folderList", 2);
         fxProfile.setPreference("browser.download.manager.showWhenStarting", false);
@@ -425,6 +423,7 @@ public class DownloadManager
 
         statusProvider.updateStatus("Flight plan moved to the Condor flight plan folder.");
         driver.navigate().to(taskPageURL);
+        waitForPageToLoadAndCheckResultThrowingException(driver, "#" + taskCode, "\"0 tasks\"", "Task page");
 
     }
 
@@ -525,7 +524,7 @@ public class DownloadManager
 
         String bestTimesPageURL = findBestTimesPageURL(driver, taskID);
         driver.get(bestTimesPageURL);
-        wait(2000);
+        waitForPageToLoadAndCheckResultThrowingException(driver,"Replay the race!","No result yet!","Best Performances or Race Results");
         statusProvider.updateStatus("Found the best times list...");
         return driver;
     }
