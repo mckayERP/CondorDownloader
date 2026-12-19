@@ -422,7 +422,7 @@
                                 <delete file="${project.build.directory}/${gecko.driver.zip.file}"/>
                                 <!-- Install locally. Requires an environment variable CONDOR_DOWNLOADER_DIR that
                                      points to the install folder. -->
-                                <delete dir="${env.CONDOR_DOWNLOADER_DIR}" quiet="true"/>
+                                <delete dir="${env.CONDOR_DOWNLOADER_DIR}/${warp-image-name}" quiet="true"/>
                                 <unzip src="${project.build.directory}/${warp-image-name}.zip"
                                        dest="${env.CONDOR_DOWNLOADER_DIR}" />
                             </target>
